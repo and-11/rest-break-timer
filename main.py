@@ -7,8 +7,6 @@ os.environ["GSK_RENDERER"] = "gl"
 
 import gi
 gi.require_version('Gtk', '4.0')
-# ... rest of your imports ...
-
 from gi.repository import Gtk, Gio, GLib
 
 from timer import BreakTimer
