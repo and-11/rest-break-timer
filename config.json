@@ -1,9 +1,9 @@
 {
-  "work_interval_minutes": 0.01,
-  "auto_dismiss_seconds": 3,
+  "work_interval_minutes": 19,
+  "auto_dismiss_seconds": 45,
   "default_postpone_minutes": 120,
   "gif_folder": "assets/gifs",
   "reminder_text": "The mind must be the master of the boddy -Johny English",
   "sound_enabled": true,
-  "sound_file": "assets/sounds/alert.wav"  
+  "sound_file": "assets/sounds/alert.wav"
 }

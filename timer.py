@@ -37,10 +37,15 @@ class BreakTimer:
 
     def get_time_remaining_str(self):
         if not self.running:
-            return "Not running right now."
+            return "⏸ Paused"
         remaining = int(self.target_time - time.time())
         if remaining <= 0:
-            return "Ready for a break!"
-        
-        minutes = remaining // 60
-        return f"Next break in: {minutes} minutes"
+            return "☕ Break time!"
+        hours = remaining // 3600
+        minutes = (remaining % 3600) // 60
+        seconds = remaining % 60
+        if hours > 0:
+            return f"⏱ Break in {hours}h {minutes:02d}m"
+        if minutes > 0:
+            return f"⏱ Break in {minutes}m {seconds:02d}s"
+        return f"⏱ Break in {seconds}s"

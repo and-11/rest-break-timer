@@ -8,6 +8,42 @@ gi.require_version('Gdk', '4.0')
 gi.require_version('GdkPixbuf', '2.0')
 from gi.repository import Gtk, Gdk, GdkPixbuf, GLib
 
+CSS = b"""
+.reminder-window {
+    background-color: rgba(3, 4, 1, 0.93);
+    border-radius: 16px;
+}
+.reminder-title {
+    color: #f2e26f;
+    font-size: 19px;
+    font-weight: 600;
+    letter-spacing: 0.3px;
+}
+.countdown-label {
+    color: rgba(242, 226, 111, 0.5);
+    font-size: 12px;
+    font-style: italic;
+}
+.postpone-btn {
+    background: none;
+    color: rgba(242, 226, 111, 0.5);
+    border: none;
+    padding: 4px 8px;
+    font-size: 13px;
+    transition: color 120ms ease;
+}
+.postpone-btn:hover {
+    color: #f2e26f;
+    background: none;
+}
+.spin-btn {
+    background-color: #030401;
+    color: #f2e26f;
+    border-radius: 8px;
+    min-width: 58px;
+}
+"""
+
 class ReminderWindow(Gtk.ApplicationWindow):
     def __init__(self, app, config, timer, on_break_taken, on_postpone):
         super().__init__(application=app, title="Break Reminder")
@@ -20,32 +56,51 @@ class ReminderWindow(Gtk.ApplicationWindow):
         self._anim_iter = None
         self._anim_timer_id = None
         self._dismiss_timer_id = None
+        self._countdown_timer_id = None
+        self._dismiss_at = None
 
-        self.set_default_size(400, 450)
+        provider = Gtk.CssProvider()
+        provider.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_display(
+            Gdk.Display.get_default(),
+            provider,
+            Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION,
+        )
+
+        self.set_default_size(400, 480)
         self.set_modal(True)
         self.set_decorated(False)
+        self.add_css_class("reminder-window")
 
-        self.box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
-        self.box.set_margin_top(24)
-        self.box.set_margin_bottom(24)
-        self.box.set_margin_start(24)
-        self.box.set_margin_end(24)
-        self.set_child(self.box)
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        outer.set_margin_top(32)
+        outer.set_margin_bottom(24)
+        outer.set_margin_start(32)
+        outer.set_margin_end(32)
+        self.set_child(outer)
 
-        self.label = Gtk.Label(label=self.config.get("reminder_text", "Time for a break!"))
-        self.label.add_css_class("title-1")
-        self.box.append(self.label)
+        self.title_label = Gtk.Label(label=self.config.get("reminder_text", "Time for a break!"))
+        self.title_label.add_css_class("reminder-title")
+        self.title_label.set_wrap(True)
+        self.title_label.set_justify(Gtk.Justification.CENTER)
+        outer.append(self.title_label)
 
         self.picture = Gtk.Picture()
         self.picture.set_vexpand(True)
-        self.picture.set_size_request(200, 200)
-        self.box.append(self.picture)
+        self.picture.set_size_request(200, 220)
+        self.picture.set_margin_top(20)
+        self.picture.set_margin_bottom(4)
+        outer.append(self.picture)
 
-        controls_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
-        controls_box.set_halign(Gtk.Align.CENTER)
-        self.box.append(controls_box)
+        self.countdown_label = Gtk.Label(label="")
+        self.countdown_label.set_margin_bottom(20)
+        outer.append(self.countdown_label)
+
+        postpone_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        postpone_row.set_halign(Gtk.Align.CENTER)
 
         self.spin_button = Gtk.SpinButton()
+        self.spin_button.add_css_class("spin-btn")
         adjustment = Gtk.Adjustment(
             value=self.config.get("default_postpone_minutes", 15),
             lower=1,
@@ -53,38 +108,46 @@ class ReminderWindow(Gtk.ApplicationWindow):
             step_increment=1
         )
         self.spin_button.set_adjustment(adjustment)
-        controls_box.append(self.spin_button)
+        postpone_row.append(self.spin_button)
 
         postpone_btn = Gtk.Button(label="Postpone")
+        postpone_btn.add_css_class("postpone-btn")
         postpone_btn.connect("clicked", self.on_postpone_clicked)
-        controls_box.append(postpone_btn)
+        postpone_row.append(postpone_btn)
 
-        break_btn = Gtk.Button(label="Break Taken")
-        break_btn.connect("clicked", self.on_break_taken_clicked)
-        break_btn.add_css_class("suggested-action")
-        self.box.append(break_btn)
+        outer.append(postpone_row)
 
     def show_reminder(self):
         self.load_random_gif()
         self.play_sound()
         self.present()
-        print("Just popped up the reminder window. Hope you take that break!")
         self._start_dismiss_timer()
 
     def _start_dismiss_timer(self):
         self._cancel_dismiss_timer()
         seconds = self.config.get("auto_dismiss_seconds", 0)
         if seconds and seconds > 0:
+            import time
+            self._dismiss_at = time.time() + seconds
             self._dismiss_timer_id = GLib.timeout_add_seconds(seconds, self._auto_dismiss)
+            self._update_countdown()
+            self._countdown_timer_id = GLib.timeout_add_seconds(1, self._update_countdown)
+
+    def _update_countdown(self):
+        return False
 
     def _cancel_dismiss_timer(self):
         if self._dismiss_timer_id is not None:
             GLib.source_remove(self._dismiss_timer_id)
             self._dismiss_timer_id = None
+        if self._countdown_timer_id is not None:
+            GLib.source_remove(self._countdown_timer_id)
+            self._countdown_timer_id = None
+        self._dismiss_at = None
+        self.countdown_label.set_text("")
 
     def _auto_dismiss(self):
         self._dismiss_timer_id = None
-        print("Auto-dismissing the reminder window.")
         self.hide()
         self._stop_gif_animation()
         self.on_break_taken_cb()
@@ -93,8 +156,6 @@ class ReminderWindow(Gtk.ApplicationWindow):
     def load_random_gif(self):
         base_dir = os.path.abspath(os.path.dirname(__file__))
         folder = os.path.join(base_dir, self.config.get("gif_folder", "assets/gifs"))
-
-        print(f"Looking for GIFs in: {folder}")
 
         if os.path.exists(folder):
             gifs = [f for f in os.listdir(folder) if f.lower().endswith('.gif')]
@@ -161,16 +222,9 @@ class ReminderWindow(Gtk.ApplicationWindow):
             else:
                 print(f"Sound file not found: {sound_file}")
 
-    def on_break_taken_clicked(self, button):
-        print("Awesome, you took a break!")
-        self._cancel_dismiss_timer()
-        self.hide()
-        self._stop_gif_animation()
-        self.on_break_taken_cb()
-
     def on_postpone_clicked(self, button):
         minutes = self.spin_button.get_value_as_int()
-        print(f"No problem, I'll remind you again in {minutes} minutes.")
+        print(f"Postponing for {minutes} minutes.")
         self._cancel_dismiss_timer()
         self.hide()
         self._stop_gif_animation()
