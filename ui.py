@@ -42,6 +42,16 @@ CSS = b"""
     border-radius: 8px;
     min-width: 58px;
 }
+spinbutton.spin-btn button {
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
+    margin: 0;
+    border: none;
+    background: none;
+    opacity: 0;
+    -gtk-icon-size: 0px;
+}
 """
 
 class ReminderWindow(Gtk.ApplicationWindow):
@@ -150,6 +160,7 @@ class ReminderWindow(Gtk.ApplicationWindow):
         self._dismiss_timer_id = None
         self.hide()
         self._stop_gif_animation()
+        self.play_sound()
         self.on_break_taken_cb()
         return False
 
